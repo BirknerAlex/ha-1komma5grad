@@ -69,7 +69,7 @@ def test_describe_body_falls_back_to_masked_text() -> None:
 
 
 def _client() -> tuple[Client, list]:
-    client = Client("user", "pw")
+    client = Client()
     issues: list = []
     client.on_issue = lambda *args: issues.append(args)
     return client, issues
@@ -123,7 +123,7 @@ def test_response_shape_is_remembered_and_json_cached() -> None:
 
 
 def test_no_inspection_without_hook() -> None:
-    client = Client("user", "pw")
+    client = Client()
     res = MagicMock()
     with patch("requests.get", return_value=res):
         assert client.get("https://heartbeat.1komma5grad.com/x") is res

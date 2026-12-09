@@ -209,7 +209,7 @@ async def test_http_requests_are_traced(hass: HomeAssistant) -> None:
     with patch.object(
         reporter._client, "capture_event", side_effect=lambda *a, **k: sent.append(k["event"] if "event" in k else a[0])
     ):
-        client = Client("user", "pw")
+        client = Client()
         client.tracer = reporter.http_span
         response = type("R", (), {"status_code": 200})()
         with (

@@ -2,12 +2,14 @@
 
 import json
 import re
+import time
 from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock, patch
 
+import jwt
 import pytest
-from homeassistant.const import CONF_PASSWORD, CONF_SCAN_INTERVAL, CONF_USERNAME
+from homeassistant.const import CONF_SCAN_INTERVAL, CONF_TOKEN, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -35,18 +37,40 @@ def load_mock(filename: str) -> dict | list:
         return json.load(f)
 
 
+ACCOUNT_ID = "auth0|test-account"
+
+
+def fake_jwt(sub: str = ACCOUNT_ID, expires_in: int = 3600) -> str:
+    """An unsigned stand-in for an Auth0 access token with `sub` and `exp`."""
+    return jwt.encode({"sub": sub, "exp": int(time.time()) + expires_in}, "secret", algorithm="HS256")
+
+
+def token_set(
+    sub: str = ACCOUNT_ID, refresh_token: str = "refresh-1", expires_in: int = 3600
+) -> dict:
+    """A token set like the one the config flow stores."""
+    return {
+        "access_token": fake_jwt(sub, expires_in),
+        "refresh_token": refresh_token,
+        "expires_in": expires_in,
+        "expires_at": int(time.time()) + expires_in,
+        "token_type": "Bearer",
+    }
+
+
 @pytest.fixture
 def mock_config_entry() -> MockConfigEntry:
     """Create a mock config entry."""
     return MockConfigEntry(
         domain="einskomma5grad",
         title="Test System",
+        version=2,
         data={
+            CONF_TOKEN: token_set(),
             CONF_USERNAME: "test@example.com",
-            CONF_PASSWORD: "test_password",
         },
         options={CONF_SCAN_INTERVAL: 60},
-        unique_id="test_unique_id",
+        unique_id=ACCOUNT_ID,
     )
 
 
@@ -167,7 +191,7 @@ def mock_api():
         client.patch.side_effect = patch_router
         mock_client_cls.return_value = client
 
-        yield {"client": client, "data": mock_data}
+        yield {"client": client, "client_cls": mock_client_cls, "data": mock_data}
 
 
 @pytest.fixture

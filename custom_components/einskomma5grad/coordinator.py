@@ -6,11 +6,12 @@ import datetime
 import logging
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import partial
 from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_PASSWORD, CONF_SCAN_INTERVAL, CONF_USERNAME
-from homeassistant.core import HomeAssistant
+from homeassistant.const import CONF_SCAN_INTERVAL, CONF_TOKEN
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -117,6 +118,60 @@ def _still_fresh(
     )
 
 
+# One API client per config entry, kept across reloads (see entry_client).
+_CLIENTS = f"{DOMAIN}_clients"
+
+
+def entry_client(hass: HomeAssistant, entry: ConfigEntry) -> Client:
+    """The API client of a config entry, created on its first setup.
+
+    It is kept across reloads so that a token refresh still running from before the
+    reload and the next setup share one refresh lock and one token set. Otherwise,
+    with refresh token rotation, both would refresh with the same (then spent) token.
+    """
+    clients: dict[str, Client] = hass.data.setdefault(_CLIENTS, {})
+    client = clients.get(entry.entry_id)
+    if client is None:
+        client = Client(
+            token_set=entry.data.get(CONF_TOKEN),
+            on_token_update=partial(_store_token, hass, entry.entry_id),
+        )
+        clients[entry.entry_id] = client
+    # Hooks of the previous setup; error reporting may have been switched off since.
+    client.tracer = None
+    client.on_issue = None
+    client.response_shapes = {}
+    return client
+
+
+def forget_entry_client(hass: HomeAssistant, entry_id: str) -> None:
+    """Drop the client of a removed config entry."""
+    hass.data.get(_CLIENTS, {}).pop(entry_id, None)
+
+
+def _store_token(
+    hass: HomeAssistant, entry_id: str, token_set: dict, previous: str | None
+) -> None:
+    """Persist a refreshed token set; called from the executor thread of the request."""
+    hass.loop.call_soon_threadsafe(_async_store_token, hass, entry_id, token_set, previous)
+
+
+@callback
+def _async_store_token(
+    hass: HomeAssistant, entry_id: str, token_set: dict, previous: str | None
+) -> None:
+    entry = hass.config_entries.async_get_entry(entry_id)
+    if entry is None or entry.data.get(CONF_TOKEN) == token_set:
+        return
+    stored = (entry.data.get(CONF_TOKEN) or {}).get("refresh_token")
+    if previous is not None and stored not in (previous, token_set.get("refresh_token")):
+        # A newer sign-in (reauth) was stored while this refresh ran; keep it.
+        _LOGGER.debug("Not storing a refreshed token of an older sign-in")
+        return
+    # Does not reload the entry, see _async_update_listener in __init__.py.
+    hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_TOKEN: token_set})
+
+
 class Coordinator(DataUpdateCoordinator[SystemsData]):
     """1KOMMA5GRAD coordinator."""
 
@@ -125,10 +180,11 @@ class Coordinator(DataUpdateCoordinator[SystemsData]):
 
         self.hass = hass
 
-        # Initialise your api here
-        self.api = Client(
-            config_entry.data[CONF_USERNAME], config_entry.data[CONF_PASSWORD]
-        )
+        # The client lives on the refresh token of the browser login. Auth0 may hand
+        # out a new refresh token on every refresh, so each one is stored right away.
+        self.api = entry_client(hass, config_entry)
+        # Taken over before the first request: newer than the client's after a reauth.
+        self._token_to_adopt: dict | None = config_entry.data.get(CONF_TOKEN)
 
         # set variables from options.  You need a default here incase options have not been set
         self.poll_interval = config_entry.options.get(
@@ -150,7 +206,8 @@ class Coordinator(DataUpdateCoordinator[SystemsData]):
         super().__init__(
             hass=hass,
             logger=_LOGGER,
-            name=f"{DOMAIN} ({config_entry.unique_id})",
+            # Not the unique id: that is the Auth0 account id, which must not end up in logs.
+            name=f"{DOMAIN} ({config_entry.entry_id})",
             # Method to call on every update interval.
             update_method=self.async_update_data,
             # Polling interval. Will only be polled if there are subscribers.
@@ -298,6 +355,11 @@ class Coordinator(DataUpdateCoordinator[SystemsData]):
         so entities can quickly look up their data.
         """
 
+        if self._token_to_adopt is not None:
+            # In the executor: it waits for a refresh that may still be running.
+            await self.hass.async_add_executor_job(self.api.adopt, self._token_to_adopt)
+            self._token_to_adopt = None
+
         systems_client = Systems(self.api)
 
         try:
@@ -376,7 +438,7 @@ class Coordinator(DataUpdateCoordinator[SystemsData]):
             )
         except InvalidCredentialsError as err:
             raise ConfigEntryAuthFailed(
-                "1KOMMA5GRAD rejected the stored credentials"
+                "The 1KOMMA5GRAD sign-in expired, please sign in again"
             ) from err
         except ApiError as err:
             if self.error_reporter:

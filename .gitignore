@@ -5,7 +5,10 @@
 # Local config
 .env
 .token
+.token.*
 flows
+# Local Home Assistant of tools/ha-dev.sh (contains tokens)
+.ha-dev/
 
 # Python Cache files
 __pycache__/

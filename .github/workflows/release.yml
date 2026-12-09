@@ -21,7 +21,9 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install dependencies
-        run: pip install pytest-homeassistant-custom-component sentry-sdk
+        # sentry-sdk 3 removed SentryLogsHandler. Pinned here only: Home Assistant ships its
+        # own sentry-sdk (2.x), so manifest.json must not pin a version that could conflict.
+        run: pip install pytest-homeassistant-custom-component "sentry-sdk<3"
       - name: Run tests
         run: pytest
 

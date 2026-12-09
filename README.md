@@ -39,14 +39,40 @@ https://github.com/derlangemarkus/1komma5grad_ha to integrate 1KOMMA5GRAD into H
 
 ## Configuration
 
-During setup you enter the e-mail address and password of your **1KOMMA5° Heartbeat** account. Under
-*Settings → Devices & services → 1KOMMA5GRAD → Configure* you can change:
+Since December 2026 the 1KOMMA5° login page shows a captcha, so the integration can no longer sign in with your
+password. Instead you sign in once in your own browser and paste the result into Home Assistant. After that the
+integration keeps itself signed in with a refresh token; your password is never stored.
+
+1. Add the integration. The dialog shows a link to the 1KOMMA5° login page.
+2. Open the link **in a browser on your computer**, not on a phone: if the 1KOMMA5° app is installed, it takes over
+   the login and the code is lost.
+3. Before you sign in, open the developer tools (F12 or `Cmd+Option+I`), select the **Network** tab and enable
+   **Preserve log** (Chrome, Edge) or **Persist Logs** (Firefox, in the settings of the Network tab).
+4. Sign in with your 1KOMMA5° Heartbeat account. Afterwards nothing seems to happen, or the browser says it cannot
+   open the address. That is expected: the login redirects to the app's address
+   `io.onecommafive.my.production.app://...`, which only the app can open.
+5. Copy that address:
+   - **Chrome, Edge, Firefox:** in the Network tab, select the last request with status `302` (it goes to
+     `/authorize/resume`) and copy the value of its `location` response header.
+   - **Safari** (enable *Show features for web developers* in the settings first): the Web Inspector's Network tab
+     shows the same request; the address is also often shown in the console or in the error message.
+6. Paste the whole address (`io.onecommafive.my.production.app://auth.1komma5grad.com/...?code=...&state=...`) into
+   the dialog within about 10 minutes. Only the `code=...` value works as well.
+
+If the dialog says the login has expired, it shows a new link; repeat the steps with it.
+
+Under *Settings → Devices & services → 1KOMMA5GRAD → Configure* you can change:
 
 - **Scrape interval**: how often the live data is refreshed, 60 seconds by default (10 to 3600). Prices, savings
   and the Heartbeat AI plan are refreshed less often, see the entities below.
 - **Send diagnostics**: see [Diagnostics](#diagnostics-optional).
 
-If the password is rejected (e.g. after you changed it), Home Assistant asks you to re-authenticate the integration.
+If the sign-in expires or is revoked (for example after you changed your password or logged out everywhere), Home
+Assistant asks you to re-authenticate the integration with the same steps. You have to sign in with the same
+1KOMMA5° account; another account can be added as a separate entry.
+
+**Upgrading from version 1.8 or older:** the stored password is deleted on the update and Home Assistant asks you to
+re-authenticate once with the steps above.
 
 ## Entities
 
