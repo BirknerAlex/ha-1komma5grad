@@ -67,6 +67,9 @@ tools/lint.sh                     # ruff check + basedpyright, exactly what CI r
 - **Do not run `ruff format .` or `tools/reformat.sh` over the whole repo.** Many existing files
   are not formatted that way, so it would produce a huge unrelated diff. CI only runs
   `ruff check`. Format only the code you touch, if at all.
+- To try a change in a real Home Assistant, run `tools/ha-dev.sh`: it starts Home Assistant in Docker on
+  http://localhost:8123 with the integration mounted read-only and keeps its config in `.ha-dev/` (git ignored,
+  contains tokens). Ctrl+C stops the container; restart it to load code changes.
 - Other CI checks you cannot run locally: HACS validation and Hassfest. They fail on a bad
   `manifest.json`, missing or invalid translation keys and similar. Do not hand edit the generated
   fields (`manifest.json` `version`, `hacs.json` `filename`, see [Generated files](#generated-files)).
@@ -190,11 +193,12 @@ docs/heartbeat-openapi.json   Unofficial OpenAPI spec of the Heartbeat API
 
 The API is undocumented and changes. If you need to see what it returns:
 
-- Log in with the client (`Client(username, password).login()`) and call the endpoint with
-  `Authorization: Bearer <token>` and the app headers, like `System._get_json` does.
-- Credentials are in `.env` (git ignored). Careful: the shell variable `USERNAME` is the OS login
-  name and overrides the `.env` value. Parse the file instead of `source`-ing it.
-- Do not hammer the login endpoint with wrong credentials.
+- The Auth0 login page shows a captcha, so there is no password login. Sign in once in a browser with
+  `python tools/1komma5.py login` (it prints the login link, takes the pasted callback URL and stores the token
+  set in `.token`, git ignored). Later runs refresh that token and write the new one back, so the refresh
+  token keeps working. Then call the endpoint with `Authorization: Bearer <token>` and the app headers, like
+  `System._get_json` does.
+- Never automate the login page (`/u/login`) or try to get around its captcha.
 - Record what you learn: limits, parameters, enum values. Add new operations to
   `docs/heartbeat-openapi.json` with `tools/heartbeat_openapi.py` (it refuses to write captured values), and
   put observed limits into the docstring of the module that uses the endpoint.

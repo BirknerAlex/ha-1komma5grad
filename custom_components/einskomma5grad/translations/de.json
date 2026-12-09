@@ -1,0 +1,58 @@
+{
+    "config": {
+        "step": {
+            "user": {
+                "title": "Bei 1KOMMA5° anmelden",
+                "description": "1KOMMA5° schützt die Login-Seite mit einem Captcha. Deshalb meldest du dich in deinem Browser an und fügst das Ergebnis hier ein.\n\n1. Öffne **[die 1KOMMA5°-Login-Seite]({auth_url})** in einem Browser am Computer (nicht am Handy mit installierter 1KOMMA5°-App, die App würde den Login übernehmen).\n2. Öffne vor dem Anmelden die Entwicklertools (F12), wähle den Tab **Netzwerk** und aktiviere **Log beibehalten** / Preserve log (Chrome, Edge, Safari) bzw. **Logs beibehalten** / Persist Logs (Firefox, in den Einstellungen des Netzwerk-Tabs).\n3. Melde dich mit deinem 1KOMMA5°-Heartbeat-Konto an. Danach passiert scheinbar nichts, oder der Browser meldet, dass er die Adresse nicht öffnen kann. Das ist so gewollt.\n4. Kopiere die Adresse, die mit `io.onecommafive.my.production.app://` beginnt: Im Netzwerk-Tab ist es der `location`-Header des letzten Requests mit Status 302 (`/authorize/resume`). Firefox und Safari zeigen sie oft auch in der Fehlermeldung oder in der Konsole.\n5. Füge sie innerhalb von etwa 10 Minuten unten ein.\n\nDetails stehen in der README (Abschnitt Configuration).",
+                "data": {
+                    "callback_url": "Callback-Adresse",
+                    "scan_interval": "Abfrageintervall (Sekunden)"
+                },
+                "data_description": {
+                    "callback_url": "Die ganze Adresse, die mit io.onecommafive.my.production.app:// beginnt (nur der Teil code=... geht auch)."
+                }
+            },
+            "reauth_confirm": {
+                "title": "Erneut bei 1KOMMA5° anmelden",
+                "description": "Die Anmeldung von {username} ist abgelaufen oder muss erneuert werden. Melde dich wie bei der Einrichtung neu an:\n\n1. Öffne **[die 1KOMMA5°-Login-Seite]({auth_url})** in einem Browser am Computer, mit geöffneten Entwicklertools (F12), Tab **Netzwerk** und aktiviertem **Log beibehalten** / Preserve log (Chrome, Edge, Safari) bzw. **Logs beibehalten** / Persist Logs (Firefox).\n2. Melde dich mit demselben 1KOMMA5°-Konto an.\n3. Kopiere die Adresse, die mit `io.onecommafive.my.production.app://` beginnt (der `location`-Header des letzten Requests mit Status 302), und füge sie innerhalb von etwa 10 Minuten unten ein.",
+                "data": {
+                    "callback_url": "Callback-Adresse"
+                },
+                "data_description": {
+                    "callback_url": "Die ganze Adresse, die mit io.onecommafive.my.production.app:// beginnt (nur der Teil code=... geht auch)."
+                }
+            }
+        },
+        "error": {
+            "cannot_connect": "1KOMMA5° war nicht erreichbar, der Login konnte nicht abgeschlossen werden. Füge die Adresse erneut ein; ist der Login inzwischen abgelaufen, erscheint ein neuer Link.",
+            "profile_failed": "Die Anmeldung hat geklappt, aber dein 1KOMMA5°-Konto konnte nicht geladen werden. Öffne den neuen Link oben und melde dich erneut an.",
+            "invalid_callback": "Das ist nicht die Adresse dieses Logins. Füge die ganze Adresse ein, die mit io.onecommafive.my.production.app:// beginnt, und zwar vom Login, den du gerade über den Link oben geöffnet hast.",
+            "code_expired": "Der Login ist abgelaufen oder wurde schon verwendet. Öffne den neuen Link oben und melde dich erneut an.",
+            "auth_failed": "1KOMMA5° hat den Login nicht abgeschlossen. Öffne den neuen Link oben und versuche es erneut.",
+            "unknown": "Unerwarteter Fehler"
+        },
+        "abort": {
+            "already_configured": "Dieses 1KOMMA5°-Konto ist bereits eingerichtet. Seine Anmeldung wurde erneuert.",
+            "reauth_successful": "Die erneute Anmeldung war erfolgreich",
+            "wrong_account": "Du hast dich mit einem anderen 1KOMMA5°-Konto angemeldet als dem dieses Eintrags. Melde dich mit dem ursprünglichen Konto an oder füge das andere Konto als neuen Eintrag hinzu.",
+            "account_already_configured": "Dieses 1KOMMA5°-Konto ist schon in einem anderen Eintrag dieser Integration eingerichtet. Lösche diesen Eintrag und behalte den anderen."
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "1KOMMA5GRAD-Einstellungen",
+                "data": {
+                    "scan_interval": "Abfrageintervall (Sekunden)",
+                    "error_reporting": "Diagnosedaten senden (Fehler, Logs, Performance-Traces)"
+                },
+                "data_description": {
+                    "error_reporting": "Sendet Diagnosedaten dieser Integration über Sentry an den Entwickler. Standardmäßig deaktiviert. Dazu gehören Fehler und Warnungen mit Stacktraces, Log-Meldungen dieser Integration und Performance-Traces der Datenabrufe und API-Requests (URLs ohne Query-Parameter, Statuscodes und Zeiten; bei Releases eine Stichprobe der Requests, bei Pre-Releases alle). Liefert die 1KOMMA5GRAD-API einen Fehler oder eine unerwartete Antwort, wird die Struktur der Antwort mitgeschickt (Feldnamen und Typen, nie deine Werte), damit API-Änderungen erkannt werden. Alles ist mit der Version der Integration und deiner Heartbeat-System-ID versehen. Es werden keine Zugangsdaten, kein Name, keine E-Mail-Adresse und keine Host-Informationen gesendet."
+                }
+            }
+        },
+        "error": {
+            "invalid_interval": "Das Intervall muss zwischen {min} und {max} Sekunden liegen"
+        }
+    }
+}

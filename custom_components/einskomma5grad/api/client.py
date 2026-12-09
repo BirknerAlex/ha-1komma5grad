@@ -1,22 +1,31 @@
 import base64
 import datetime
-import functools
 import hashlib
 import json
 import logging
+import math
+import re
 import secrets
+import threading
 import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from typing import Any
-from urllib.parse import parse_qs, urlsplit, urlunsplit
+from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 import jwt
 import requests
 from jwt import PyJWKClient
 
 from .anonymize import describe_body, describe_payload, mask_text, url_template
-from .error import AuthenticationError, InvalidCredentialsError, RequestError
+from .error import (
+    AuthenticationError,
+    AuthorizationFailedError,
+    CodeExpiredError,
+    InvalidCallbackError,
+    InvalidCredentialsError,
+    RequestError,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -35,20 +44,6 @@ APP_VERSION = "1.83.0"
 APP_BUILD = "3320"
 IOS_VERSION = "27.0"
 APP_USER_AGENT = f"1KOMMA5%C2%B0/{APP_BUILD} CFNetwork/3896.100.1.2.1 Darwin/27.0.0"
-# The login pages are shown in the in-app browser.
-BROWSER_USER_AGENT = (
-    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 "
-    "(KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1"
-)
-BROWSER_HEADERS = {
-    "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    "user-agent": BROWSER_USER_AGENT,
-    "accept-language": "de-DE,de;q=0.9",
-    "sec-fetch-dest": "document",
-    "sec-fetch-mode": "navigate",
-    "sec-fetch-site": "none",
-    "priority": "u=0, i",
-}
 # Sent with every Heartbeat and customer-identity request, next to x-user-id.
 APP_HEADERS = {
     "x-app-package-name": APP_PACKAGE,
@@ -92,21 +87,51 @@ AUTH0_SDK_HEADERS = {
 
 
 class Client:
-    TOKEN_URL = "https://auth.1komma5grad.com/oauth/token"
+    """Heartbeat API client that lives on the refresh token of a browser login.
+
+    The integration never signs in with a password: the Auth0 login page is protected by
+    a captcha (Turnstile) since December 2026. The user signs in once in a browser (see
+    `build_authorize_url`), pastes the callback URL, and `exchange_code` turns its code
+    into a token set. From then on only the refresh token is used, which Auth0 may rotate
+    on every refresh; `on_token_update` is called with each new token set, and the refresh
+    token it replaces, so that it can be stored.
+
+    Observed on 2026-12-09: access tokens live 24 h (`expires_in` 86400), and a refresh
+    returns a new access and id token but the same refresh token (no rotation). The
+    rotation handling stays in place in case Auth0 is reconfigured.
+    """
+
+    AUTH_URL = "https://auth.1komma5grad.com"
+    AUTHORIZE_URL = f"{AUTH_URL}/authorize"
+    TOKEN_URL = f"{AUTH_URL}/oauth/token"
     AUDIENCE = "https://1komma5grad.com/api"
-    JWKS_URL = "https://auth.1komma5grad.com/.well-known/jwks.json"
+    JWKS_URL = f"{AUTH_URL}/.well-known/jwks.json"
     CLIENT_ID = "zJTm6GFGM5zHcmpl07xTsi6MP0TwRAw6"
     REDIRECT_URL = f"{APP_PACKAGE}://auth.1komma5grad.com/ios/{APP_PACKAGE}/callback"
+    SCOPE = "openid profile email offline_access"
 
     HEARTBEAT_API = "https://heartbeat.1komma5grad.com"
 
-    def __init__(self, username, password):
+    def __init__(
+        self,
+        token_set: dict | None = None,
+        on_token_update: Callable[[dict, str | None], None] | None = None,
+    ):
         self.jwks_client = PyJWKClient(self.JWKS_URL, headers=AUTH0_SDK_HEADERS)
-        self.state = None
-        self.token_set: dict | None = None
+        self.token_set: dict | None = dict(token_set) if token_set else None
 
-        self.username = username
-        self.password = password
+        # Called with a copy of the token set after every successful code exchange or
+        # refresh, from the thread that did it, and with the refresh token it was
+        # obtained with (None for a code exchange). The writer uses the latter to not
+        # overwrite a newer sign-in stored in the meantime.
+        self.on_token_update = on_token_update
+
+        # Requests run in executor threads, and a refresh started before a reload of the
+        # entry can still be running when the next setup uses this client. With refresh
+        # token rotation a second, concurrent refresh would use an already spent token.
+        self._refresh_lock = threading.Lock()
+        # Refresh tokens this client has replaced by rotated ones; never adopted again.
+        self._spent_refresh_tokens: set[str] = set()
 
         # Optional hook to trace outgoing HTTP requests, see HttpTracer.
         self.tracer: HttpTracer | None = None
@@ -210,10 +235,14 @@ class Client:
             algorithms=["RS256"],
         )
 
-    # Returns True if the token is expiring in less than 'before' seconds
     def is_token_expiring(self, before: int) -> bool:
-        if self.token_set is None:
+        """Whether the access token expires in less than `before` seconds."""
+        if self.token_set is None or not self.token_set.get("access_token"):
             return True
+
+        expires_at = self.token_set.get("expires_at")
+        if isinstance(expires_at, int | float) and not isinstance(expires_at, bool):
+            return expires_at - before < time.time()
 
         try:
             # Decode locally without signature verification to avoid JWKS network calls
@@ -229,145 +258,52 @@ class Client:
             return True
 
     def get_token(self) -> str:
+        """Return a valid access token, refreshing it if it is about to expire.
+
+        Raises InvalidCredentialsError if there is no token or the refresh token was
+        rejected: the user has to sign in again in the browser.
+        """
         if self.token_set is None:
-            return self._login_with_retry()
+            raise InvalidCredentialsError("Not signed in")
 
-        # Check for expiration and refresh token
-        if self.is_token_expiring(60):
-            try:
-                return self.refresh_token()
-            except AuthenticationError:
-                return self._login_with_retry()
+        if not self.is_token_expiring(60):
+            return self._access_token()
 
+        with self._refresh_lock:
+            # Another thread may have refreshed while this one waited for the lock.
+            if not self.is_token_expiring(60):
+                return self._access_token()
+            return self._refresh_locked()
+
+    def _access_token(self) -> str:
+        if self.token_set is None:
+            raise InvalidCredentialsError("Not signed in")
         return self.token_set["access_token"]
 
-    def _login_with_retry(self) -> str:
-        last_error = None
-        for attempt in range(3):
-            try:
-                return self.login()
-            except InvalidCredentialsError:
-                # Retrying with a rejected password risks locking the account.
-                raise
-            except AuthenticationError as err:
-                last_error = err
-                delay = 2 ** (attempt + 1)  # 2s, 4s, 8s
-                _LOGGER.warning(
-                    "Login attempt %d failed: %s. Retrying in %ds...",
-                    attempt + 1,
-                    err,
-                    delay,
-                )
-                time.sleep(delay)
-        raise last_error or AuthenticationError("Login failed after retries")
+    def adopt(self, token_set: dict | None) -> None:
+        """Take over a stored token set, unless it is one this client already replaced.
 
-    def login(self) -> str:
-        try:
-            session = _TracedSession(self)
-            session.headers.update(BROWSER_HEADERS)
-
-            verifier = generate_code_verifier()
-            challenge = generate_code_challenge(verifier)
-
-            # Authorize request, parameters in the order the app sends them
-            login_res = session.get(
-                "https://auth.1komma5grad.com/authorize",
-                params={
-                    "state": secrets.token_urlsafe(32),
-                    "response_type": "code",
-                    "redirect_uri": self.REDIRECT_URL,
-                    "client_id": self.CLIENT_ID,
-                    "code_challenge_method": "S256",
-                    "login_hint": self.username,
-                    "audience": self.AUDIENCE,
-                    "code_challenge": challenge,
-                    "ui_locales": "de",
-                    "scope": "openid profile email offline_access",
-                    "auth0Client": AUTH0_CLIENT,
-                },
-                timeout=REQUEST_TIMEOUT,
-            )
-
-            # Expecting status code 200 for successful request
-            if login_res.status_code != 200:
-                raise AuthenticationError(
-                    "Authorization request returned wrong status code: "
-                    + str(login_res.status_code)
-                )
-
-            # Get state from HTML response, it's inside a hidden input field
-            self.state = (
-                login_res.text.split('name="state" value="')[1].split('"')[0].strip()
-            )
-
-            # Make POST request to login
-            login_post_res = session.post(
-                login_res.url,
-                data={
-                    "state": self.state,
-                    "username": self.username,
-                    "password": self.password,
-                },
-                headers={
-                    "origin": "https://auth.1komma5grad.com",
-                    "referer": login_res.url,
-                    "sec-fetch-site": "same-origin",
-                },
-                allow_redirects=False,
-                timeout=REQUEST_TIMEOUT,
-            )
-
-            if login_post_res.status_code in (400, 401, 403):
-                raise InvalidCredentialsError("Failed to login: " + login_post_res.text)
-            if login_post_res.status_code != 302:
-                raise AuthenticationError("Failed to login: " + login_post_res.text)
-
-            resume_url = "https://auth.1komma5grad.com" + login_post_res.headers["location"]
-            resume_res = session.get(
-                resume_url,
-                headers={"referer": login_res.url, "sec-fetch-site": "same-origin"},
-                allow_redirects=False,
-                timeout=REQUEST_TIMEOUT,
-            )
-
-            if resume_res.status_code != 302:
-                raise AuthenticationError("Failed to resume login: " + resume_res.text)
-
-            # Extract code from the callback URL, which also carries the state
-            code = parse_qs(urlsplit(resume_res.headers["location"]).query)["code"][0]
-
-            # Make POST request to get token
-            res = self.post(
-                url=self.TOKEN_URL,
-                json={
-                    "client_id": self.CLIENT_ID,
-                    "code": code,
-                    "code_verifier": verifier,
-                    "grant_type": "authorization_code",
-                    "redirect_uri": self.REDIRECT_URL,
-                },
-                headers=AUTH0_SDK_HEADERS,
-                timeout=REQUEST_TIMEOUT,
-            )
-
-            if res.status_code != 200:
-                raise AuthenticationError("Failed to get token: " + res.text)
-
-            token_set = res.json()
-            self.token_set = token_set
-
-            return token_set["access_token"]
-        except AuthenticationError:
-            raise
-        except requests.exceptions.RequestException as err:
-            raise AuthenticationError(f"Login failed due to network error: {err}") from err
+        A client is kept across reloads of its config entry. The stored token set may be
+        older than the client's own (a rotated token not written back yet) or newer
+        (a new browser login during a reauth); only the latter is taken over.
+        """
+        with self._refresh_lock:
+            if not token_set:
+                return
+            refresh_token = token_set.get("refresh_token")
+            current = (self.token_set or {}).get("refresh_token")
+            if refresh_token == current or refresh_token in self._spent_refresh_tokens:
+                return
+            self.token_set = dict(token_set)
 
     def refresh_token(self) -> str:
-        if self.token_set is None:
-            raise AuthenticationError("No token set")
+        """Exchange the refresh token for a new access token."""
+        with self._refresh_lock:
+            return self._refresh_locked()
 
-        if "refresh_token" not in self.token_set:
-            raise AuthenticationError("No refresh token found")
+    def _refresh_locked(self) -> str:
+        if self.token_set is None or not self.token_set.get("refresh_token"):
+            raise InvalidCredentialsError("No refresh token, sign in again")
 
         try:
             res = self.post(
@@ -383,13 +319,82 @@ class Client:
         except requests.exceptions.RequestException as err:
             raise AuthenticationError(f"Token refresh failed due to network error: {err}") from err
 
+        if res.status_code in (400, 401, 403) and _oauth_error(res) == "invalid_grant":
+            # Expired, revoked or already used (rotation): only a new login helps.
+            raise InvalidCredentialsError("Refresh token rejected: " + res.text)
         if res.status_code != 200:
-            raise AuthenticationError("Failed to refresh token: " + res.text)
+            raise AuthenticationError(
+                f"Failed to refresh token ({res.status_code}): " + res.text
+            )
 
-        # Merge new tokens, preserving refresh_token if not included in response
-        self.token_set.update(res.json())
+        # Merge the new tokens; Auth0 only sends a refresh_token when it rotates it.
+        self._store(_token_response(res), merge=True)
+        return self._access_token()
 
-        return self.token_set["access_token"]
+    def exchange_code(self, code: str, verifier: str) -> dict:
+        """Exchange the authorization code of a browser login for a token set.
+
+        Raises CodeExpiredError if Auth0 rejects the code: it is only valid for a few
+        minutes, only once, and only with the verifier of the same login.
+        """
+        try:
+            res = self.post(
+                url=self.TOKEN_URL,
+                json={
+                    "client_id": self.CLIENT_ID,
+                    "code": code,
+                    "code_verifier": verifier,
+                    "grant_type": "authorization_code",
+                    "redirect_uri": self.REDIRECT_URL,
+                },
+                headers=AUTH0_SDK_HEADERS,
+                timeout=REQUEST_TIMEOUT,
+            )
+        except requests.exceptions.RequestException as err:
+            raise AuthenticationError(f"Login failed due to network error: {err}") from err
+
+        if res.status_code in (400, 401, 403) and _oauth_error(res) == "invalid_grant":
+            raise CodeExpiredError("Authorization code rejected: " + res.text)
+        if res.status_code != 200:
+            raise AuthenticationError(f"Failed to get token ({res.status_code}): " + res.text)
+
+        token_set = _token_response(res)
+        if not _non_empty_str(token_set.get("refresh_token")):
+            # Without offline_access the login would end after the first access token.
+            raise AuthenticationError("Token response contains no refresh token")
+        self._store(token_set, merge=False)
+        return dict(self.token_set or {})
+
+    def _store(self, response: dict, *, merge: bool) -> None:
+        """Keep a token response, with its absolute expiry, and report it."""
+        previous = (self.token_set or {}).get("refresh_token")
+        response = dict(response)
+        # Only a non-empty string counts as a (rotated) refresh token; an omitted or
+        # malformed one keeps the current token. If Auth0 did spend it, the next
+        # refresh fails with invalid_grant and starts a reauth.
+        refresh_token = response.pop("refresh_token", None)
+        token_set = {**(self.token_set or {}), **response} if merge else response
+        if _non_empty_str(refresh_token):
+            token_set["refresh_token"] = refresh_token
+        if previous and previous != token_set.get("refresh_token"):
+            self._spent_refresh_tokens.add(previous)
+
+        expires_at = _expires_at(response.get("expires_in"))
+        if expires_at is not None:
+            token_set["expires_at"] = expires_at
+        else:
+            token_set.pop("expires_at", None)  # fall back to the JWT's exp
+        self.token_set = token_set
+
+        if self.on_token_update is not None:
+            try:
+                self.on_token_update(dict(token_set), previous if merge else None)
+            except Exception:
+                _LOGGER.exception("Failed to store the refreshed token")
+
+    def user_id(self) -> str | None:
+        """Auth0 user id (`sub`) of the signed in account."""
+        return self._user_id()
 
     def get_user(self):
         try:
@@ -409,33 +414,114 @@ class Client:
 
         return res.json()
 
-    def close(self):
-        try:
-            res = self.get(
-                url="https://auth.1komma5grad.com/v2/logout",
-                params={"client_id": self.CLIENT_ID},
-                allow_redirects=False,
-                timeout=REQUEST_TIMEOUT,
-            )
-        except requests.exceptions.RequestException as err:
-            raise RequestError(f"Failed to logout due to network error: {err}") from err
 
-        if res.status_code >= 400:
-            raise RequestError("Failed to logout: " + res.text)
-
-        self.token_set = None
+def _oauth_error(res) -> str | None:
+    """The OAuth `error` code of an Auth0 error response, if there is one."""
+    try:
+        data = res.json()
+    except ValueError:
+        return None
+    error = data.get("error") if isinstance(data, dict) else None
+    return error if isinstance(error, str) else None
 
 
-class _TracedSession(requests.Session):
-    """Session whose requests go through the client's tracer."""
+def _token_response(res) -> dict:
+    """The JSON of a successful token response; it must contain an access token."""
+    try:
+        data = res.json()
+    except ValueError as err:
+        raise AuthenticationError("Token response is not JSON") from err
+    if not isinstance(data, dict) or not _non_empty_str(data.get("access_token")):
+        raise AuthenticationError("Token response contains no access token")
+    return data
 
-    def __init__(self, client: Client) -> None:
-        super().__init__()
-        self._client = client
 
-    def request(self, method, url, **kwargs):  # type: ignore[override]
-        send = functools.partial(super().request, method)
-        return self._client._send(str(method).upper(), url, send, **kwargs)
+def _non_empty_str(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+# Longer than any sensible access token; also keeps int() away from inf and nan.
+_MAX_EXPIRES_IN = 365 * 24 * 3600
+
+
+def _expires_at(expires_in: Any) -> int | None:
+    """Absolute expiry for a sensible `expires_in`, else None (the JWT's exp is used)."""
+    if isinstance(expires_in, bool) or not isinstance(expires_in, int | float):
+        return None
+    if not math.isfinite(expires_in) or not 0 < expires_in <= _MAX_EXPIRES_IN:
+        return None
+    return int(time.time() + expires_in)
+
+
+def build_authorize_url(verifier: str, state: str, login_hint: str | None = None) -> str:
+    """URL of the Auth0 login page, with the parameters in the order the app sends them.
+
+    `verifier` is the PKCE code verifier that `exchange_code` needs later; only its
+    challenge is part of the URL.
+    """
+    params: list[tuple[str, str]] = [
+        ("state", state),
+        ("response_type", "code"),
+        ("redirect_uri", Client.REDIRECT_URL),
+        ("client_id", Client.CLIENT_ID),
+        ("code_challenge_method", "S256"),
+    ]
+    if login_hint:
+        params.append(("login_hint", login_hint))
+    params += [
+        ("audience", Client.AUDIENCE),
+        ("code_challenge", generate_code_challenge(verifier)),
+        ("ui_locales", "de"),
+        ("scope", Client.SCOPE),
+        ("auth0Client", AUTH0_CLIENT),
+    ]
+    return f"{Client.AUTHORIZE_URL}?{urlencode(params)}"
+
+
+_CODE_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+# Quotes (also typographic ones) and brackets around a pasted URL, and what ends the URL
+# inside a browser message such as Chrome's "Failed to launch '<url>' because ...".
+_QUOTES = "\"'`<>()[]\u201c\u201d\u201e\u2018\u2019\u00ab\u00bb"
+_URL_END = re.compile(r"[\s" + re.escape(_QUOTES) + r"]")
+
+
+def parse_callback(text: str) -> tuple[str, str | None]:
+    """Code and state from what the user pasted after the browser login.
+
+    Accepts the whole callback URL (also inside a browser message or a copied header
+    line), only its query (`code=...&state=...`) or only the code. Returns
+    `(code, state)`; state is None if only the code was pasted.
+    Raises AuthorizationFailedError if Auth0 sent an error instead of a code and
+    InvalidCallbackError if no code can be found.
+    """
+    text = (text or "").strip().strip(_QUOTES).strip()
+    if not text:
+        raise InvalidCallbackError("Nothing was pasted")
+
+    if "?" in text:
+        query = text.split("?", 1)[1]
+    elif "=" in text:
+        query = text
+    elif all(c in _CODE_CHARS for c in text):
+        return text, None
+    else:
+        raise InvalidCallbackError("The pasted text is not a callback URL")
+
+    # The URL ends at the first blank or quote; drop the fragment as well.
+    query = _URL_END.split(query, 1)[0].split("#", 1)[0]
+    params = parse_qs(query)
+    if error := params.get("error"):
+        description = params.get("error_description")
+        raise AuthorizationFailedError(
+            error[0],
+            description[0] if description else None,
+            (params.get("state") or [None])[0],
+        )
+    code = (params.get("code") or [""])[0]
+    if not code or not all(c in _CODE_CHARS for c in code):
+        raise InvalidCallbackError("The pasted URL contains no authorization code")
+    state = (params.get("state") or [None])[0]
+    return code, state
 
 
 def generate_code_verifier():

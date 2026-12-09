@@ -1,17 +1,22 @@
 """The 1KOMMA5GRAD integration."""
 
+import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.const import CONF_PASSWORD, CONF_TOKEN, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import device_registry as dr
 
 from .const import CONF_ERROR_REPORTING, DEFAULT_ERROR_REPORTING, DOMAIN
-from .coordinator import Coordinator
+from .coordinator import Coordinator, forget_entry_client
 from .device_info import all_device_infos
 from .error_reporting import ErrorReporter
+
+_LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -31,12 +36,18 @@ class RuntimeData:
     coordinator: Coordinator
     cancel_update_listener: Callable
     error_reporter: ErrorReporter | None = None
+    # Options the entry was set up with; only a change of them reloads it.
+    options: dict[str, Any] = field(default_factory=dict)
 
 
 async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
     """Set up 1KOMMA5GRAD from a config entry."""
 
     hass.data.setdefault(DOMAIN, {})
+
+    if not config_entry.data.get(CONF_TOKEN):
+        # Migrated from the password login (or never signed in): sign in in the browser.
+        raise ConfigEntryAuthFailed("Sign in to 1KOMMA5° again to continue")
 
     # Initialise the coordinator that manages data updates from your api.
     # This is defined in coordinator.py
@@ -63,7 +74,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
         # accessible throughout your integration
         # Note: this will change on HA2024.6 to save on the config entry.
         hass.data[DOMAIN][config_entry.entry_id] = RuntimeData(
-            coordinator, cancel_update_listener, error_reporter
+            coordinator, cancel_update_listener, error_reporter, dict(config_entry.options)
         )
 
         device_registry = dr.async_get(hass)
@@ -98,10 +109,47 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
     return True
 
 
-async def _async_update_listener(hass: HomeAssistant, config_entry):
-    """Handle config options update."""
-    # Reload the integration when the options change.
+async def _async_update_listener(hass: HomeAssistant, config_entry: ConfigEntry):
+    """Reload the integration when its options change.
+
+    The coordinator stores every refreshed token in the entry data, which also calls
+    this listener; that must not reload the integration.
+    """
+    runtime_data: RuntimeData | None = hass.data.get(DOMAIN, {}).get(config_entry.entry_id)
+    if runtime_data is None or runtime_data.options == dict(config_entry.options):
+        return
     await hass.config_entries.async_reload(config_entry.entry_id)
+
+
+async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
+    """Migrate old entries.
+
+    1 -> 2: the password login is gone (Auth0 shows a captcha). The password is deleted,
+    the e-mail address stays as login hint. Without a token the setup starts a reauth,
+    in which the user signs in in the browser once.
+    """
+    if config_entry.version > 2:
+        # Downgrade from a future version
+        return False
+
+    if config_entry.version == 1:
+        data = {k: v for k, v in config_entry.data.items() if k != CONF_PASSWORD}
+        hass.config_entries.async_update_entry(config_entry, data=data, version=2)
+        _LOGGER.info(
+            "Migrated 1KOMMA5GRAD entry %s to the browser login, it has to be signed in again",
+            config_entry.entry_id,
+        )
+
+    return True
+
+
+async def async_remove_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> None:
+    """Forget the API client of a deleted entry.
+
+    The refresh token is not revoked: the integration signs in with the client id of
+    the 1KOMMA5° app, and revoking might also sign the user out of the app.
+    """
+    forget_entry_client(hass, config_entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:

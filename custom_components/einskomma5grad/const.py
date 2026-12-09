@@ -6,6 +6,9 @@ from enum import StrEnum
 DEFAULT_SCAN_INTERVAL = 60
 
 CONF_ERROR_REPORTING = "error_reporting"
+
+# Callback URL the browser is redirected to after the 1KOMMA5° login, pasted by the user
+CONF_CALLBACK_URL = "callback_url"
 DEFAULT_ERROR_REPORTING = False
 
 # Minimum and maximum allowed scan interval (seconds)
