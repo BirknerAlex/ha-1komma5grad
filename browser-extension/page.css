@@ -1,0 +1,84 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+}
+
+body {
+  margin: 0;
+  min-width: 380px;
+}
+
+main {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 16px 20px;
+}
+
+h1 {
+  font-size: 1.2rem;
+  margin: 0 0 12px;
+}
+
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  word-break: break-all;
+  resize: vertical;
+}
+
+button {
+  font: inherit;
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 1px solid #0b6bcb;
+  background: #0b6bcb;
+  color: #fff;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: transparent;
+  color: inherit;
+  border-color: currentColor;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.ok {
+  color: #2e7d32;
+  font-weight: 600;
+}
+
+.warn {
+  color: #c62828;
+  font-weight: 600;
+}
+
+@media (prefers-color-scheme: dark) {
+  /* The light mode colours are too dark on a dark background (WCAG AA needs 4.5:1). */
+  .ok {
+    color: #81c784;
+  }
+
+  .warn {
+    color: #ef9a9a;
+  }
+}
+
+.hint {
+  opacity: 0.75;
+}
+
+footer {
+  margin-top: 20px;
+  border-top: 1px solid rgba(128, 128, 128, 0.3);
+  padding-top: 10px;
+}

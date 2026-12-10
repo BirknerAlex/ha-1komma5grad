@@ -142,7 +142,8 @@ custom_components/einskomma5grad/
   strings.json, translations/en.json                                     UI texts
   test/mocks/           Anonymized API responses used by the tests
 tests/                  pytest suite (pytest-homeassistant-custom-component)
-tools/                  lint.sh, heartbeat_openapi.py, 1komma5.py (manual API script)
+tools/                  lint.sh, heartbeat_openapi.py, 1komma5.py (manual API script), ha-dev.sh (local Home Assistant)
+browser-extension/      Chrome login helper: catches the login callback address (tests: node --test browser-extension/test/*.test.mjs)
 docs/heartbeat-openapi.json   Unofficial OpenAPI spec of the Heartbeat API
 ```
 

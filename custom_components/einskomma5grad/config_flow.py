@@ -38,6 +38,7 @@ from .const import (
     DEFAULT_ERROR_REPORTING,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    LOGIN_HELPER_URL,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
 )
@@ -212,7 +213,10 @@ class HeartbeatConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 # Keep the interval, but not the spent callback URL.
                 {k: v for k, v in (user_input or {}).items() if k != CONF_CALLBACK_URL},
             ),
-            description_placeholders={"auth_url": self._auth_url or ""},
+            description_placeholders={
+                "auth_url": self._auth_url or "",
+                "helper_url": LOGIN_HELPER_URL,
+            },
             errors=errors,
         )
 
@@ -294,6 +298,7 @@ class HeartbeatConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=STEP_REAUTH_DATA_SCHEMA,
             description_placeholders={
                 "auth_url": self._auth_url or "",
+                "helper_url": LOGIN_HELPER_URL,
                 "username": login_hint or reauth_entry.title,
             },
             errors=errors,

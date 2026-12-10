@@ -43,6 +43,11 @@ Since December 2026 the 1KOMMA5° login page shows a captcha, so the integration
 password. Instead you sign in once in your own browser and paste the result into Home Assistant. After that the
 integration keeps itself signed in with a refresh token; your password is never stored.
 
+**Easiest in Chrome, Edge or Brave:** install the [1KOMMA5° login helper](https://chromewebstore.google.com/detail/bkgjchegebmlicaaneojbcbjbobalafg) from the Chrome Web Store
+([details](browser-extension/README.md)). Then you do not need the developer tools: after step 4 the login tab turns
+into a page that shows the address and copies it (if it does not say **Copied to the clipboard**, click
+**Copy address**), so skip steps 3 and 5.
+
 1. Add the integration. The dialog shows a link to the 1KOMMA5° login page.
 2. Open the link **in a browser on your computer**, not on a phone: if the 1KOMMA5° app is installed, it takes over
    the login and the code is lost.

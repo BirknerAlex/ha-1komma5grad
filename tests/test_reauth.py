@@ -1,12 +1,15 @@
 """Reauthentication, migration from the password login and storing refreshed tokens."""
 
+import json
+import re
 import threading
+from pathlib import Path
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.const import (
     CONF_PASSWORD,
     CONF_SCAN_INTERVAL,
@@ -479,3 +482,21 @@ async def test_migrated_entry_email_matches_case_insensitively(
         result = await _submit(hass, result, {CONF_CALLBACK_URL: callback_for(result)})
     assert result["reason"] == "reauth_successful"
     assert entry.unique_id == ACCOUNT_ID
+
+
+async def test_every_placeholder_of_the_forms_is_filled(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, enable_custom_integrations
+):
+    """A placeholder without a value shows up as raw `{name}` text in the dialog."""
+    strings = json.loads(
+        (Path(__file__).parent.parent / "custom_components/einskomma5grad/strings.json").read_text()
+    )["config"]["step"]
+
+    mock_config_entry.add_to_hass(hass)
+    reauth = cast(dict, await mock_config_entry.start_reauth_flow(hass))
+    user = cast(dict, await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER}))
+
+    for result in (user, reauth):
+        used = set(re.findall(r"\{(\w+)\}", strings[result["step_id"]]["description"]))
+        assert used <= set(result["description_placeholders"]), result["step_id"]
+        assert result["description_placeholders"]["helper_url"].startswith("https://chromewebstore.google.com/")

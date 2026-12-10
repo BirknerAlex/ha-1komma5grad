@@ -9,6 +9,8 @@ CONF_ERROR_REPORTING = "error_reporting"
 
 # Callback URL the browser is redirected to after the 1KOMMA5° login, pasted by the user
 CONF_CALLBACK_URL = "callback_url"
+# Chrome extension that shows the login callback address (browser-extension/).
+LOGIN_HELPER_URL = "https://chromewebstore.google.com/detail/bkgjchegebmlicaaneojbcbjbobalafg"
 DEFAULT_ERROR_REPORTING = False
 
 # Minimum and maximum allowed scan interval (seconds)
