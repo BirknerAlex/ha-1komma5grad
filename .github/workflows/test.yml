@@ -27,3 +27,31 @@ jobs:
 
       - name: Lint
         run: tools/lint.sh
+
+  browser-extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Test the Chrome login helper
+        run: node --test browser-extension/test/*.test.mjs
+
+      # The artifact download is the zip to upload to the Chrome Web Store: the extension
+      # files with manifest.json at the top, without tests and development files.
+      - name: Collect the store package
+        id: package
+        run: |
+          mkdir -p build/extension
+          rsync -a --exclude test --exclude package.json --exclude README.md --exclude PRIVACY.md \
+            --exclude .DS_Store browser-extension/ build/extension/
+          echo "version=$(jq -r .version browser-extension/manifest.json)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: login-helper-${{ steps.package.outputs.version }}
+          path: build/extension/
+          if-no-files-found: error

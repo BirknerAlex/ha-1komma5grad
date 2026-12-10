@@ -1,0 +1,57 @@
+{
+  "lang": {
+    "message": "de",
+    "description": "BCP 47 language of these messages, set as the page language."
+  },
+  "extName": {
+    "message": "1KOMMA5°-Login-Helfer für Home Assistant"
+  },
+  "extDescription": {
+    "message": "Zeigt die Callback-Adresse des 1KOMMA5°-Logins an, damit du sie ohne Entwicklertools in Home Assistant einfügen kannst."
+  },
+  "waitingIntro": {
+    "message": "Noch kein Login erfasst."
+  },
+  "waitingStep1": {
+    "message": "Füge in Home Assistant die Integration 1KOMMA5GRAD hinzu (oder öffne ihre erneute Anmeldung) und klicke auf den Link zur 1KOMMA5°-Login-Seite."
+  },
+  "waitingStep2": {
+    "message": "Melde dich in diesem Browser mit deinem 1KOMMA5°-Konto an."
+  },
+  "waitingStep3": {
+    "message": "Diese Seite öffnet sich von selbst, zeigt die Adresse an und kopiert sie. Steht dort nicht „In die Zwischenablage kopiert.“, klicke auf „Adresse kopieren“."
+  },
+  "capturedIntro": {
+    "message": "Login abgeschlossen. Füge diese Adresse in den Dialog in Home Assistant ein:"
+  },
+  "capturedNext": {
+    "message": "Danach kannst du diesen Tab schließen. Die Adresse funktioniert nur einmal."
+  },
+  "copy": {
+    "message": "Adresse kopieren"
+  },
+  "copied": {
+    "message": "In die Zwischenablage kopiert."
+  },
+  "copyFailed": {
+    "message": "Automatisches Kopieren ging nicht. Die Adresse ist markiert, drücke Strg+C (Cmd+C am Mac)."
+  },
+  "remaining": {
+    "message": "Noch etwa $1 gültig."
+  },
+  "expiredText": {
+    "message": "Dieser Login ist abgelaufen. Öffne den neuen Link in Home Assistant und melde dich erneut an."
+  },
+  "failedIntro": {
+    "message": "1KOMMA5° hat den Login nicht abgeschlossen:"
+  },
+  "failedNext": {
+    "message": "Öffne den Login-Link in Home Assistant erneut und melde dich an."
+  },
+  "clear": {
+    "message": "Adresse vergessen"
+  },
+  "privacy": {
+    "message": "Die Erweiterung beobachtet nur auth.1komma5grad.com, sendet nichts und behält die Adresse nur im Speicher, bis der Browser geschlossen wird. Sie kopiert die Adresse in die Zwischenablage, sobald sie sie anzeigt."
+  }
+}

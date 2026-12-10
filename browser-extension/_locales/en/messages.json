@@ -1,0 +1,57 @@
+{
+  "lang": {
+    "message": "en",
+    "description": "BCP 47 language of these messages, set as the page language."
+  },
+  "extName": {
+    "message": "1KOMMA5° login helper for Home Assistant"
+  },
+  "extDescription": {
+    "message": "Shows the callback address of the 1KOMMA5° login so it can be pasted into the Home Assistant integration, without developer tools."
+  },
+  "waitingIntro": {
+    "message": "No login captured yet."
+  },
+  "waitingStep1": {
+    "message": "In Home Assistant, add the 1KOMMA5GRAD integration (or open its re-authentication) and click the link to the 1KOMMA5° login page."
+  },
+  "waitingStep2": {
+    "message": "Sign in with your 1KOMMA5° account in this browser."
+  },
+  "waitingStep3": {
+    "message": "This page opens by itself, shows the address and copies it. If it does not say \"Copied to the clipboard\", click \"Copy address\"."
+  },
+  "capturedIntro": {
+    "message": "Login complete. Paste this address into the Home Assistant dialog:"
+  },
+  "capturedNext": {
+    "message": "Then you can close this tab. The address works only once."
+  },
+  "copy": {
+    "message": "Copy address"
+  },
+  "copied": {
+    "message": "Copied to the clipboard."
+  },
+  "copyFailed": {
+    "message": "Could not copy automatically. The address is selected, press Ctrl+C (Cmd+C on a Mac)."
+  },
+  "remaining": {
+    "message": "Valid for about $1 more."
+  },
+  "expiredText": {
+    "message": "This login has expired. Open the new link in Home Assistant and sign in again."
+  },
+  "failedIntro": {
+    "message": "1KOMMA5° did not complete the login:"
+  },
+  "failedNext": {
+    "message": "Open the login link in Home Assistant again and sign in."
+  },
+  "clear": {
+    "message": "Forget this address"
+  },
+  "privacy": {
+    "message": "The extension only watches auth.1komma5grad.com, sends nothing anywhere and keeps the address in memory until the browser closes. It copies the address to the clipboard when it shows it."
+  }
+}

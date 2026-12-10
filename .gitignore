@@ -13,3 +13,6 @@ flows
 # Python Cache files
 __pycache__/
 *.pyc
+
+# Built browser extension zip and store screenshots
+/dist/

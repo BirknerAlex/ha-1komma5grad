@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="extName"></title>
+  <link rel="stylesheet" href="page.css">
+</head>
+<body>
+  <main>
+    <h1 data-i18n="extName"></h1>
+
+    <section id="waiting" hidden>
+      <p data-i18n="waitingIntro"></p>
+      <ol>
+        <li data-i18n="waitingStep1"></li>
+        <li data-i18n="waitingStep2"></li>
+        <li data-i18n="waitingStep3"></li>
+      </ol>
+    </section>
+
+    <section id="captured" hidden>
+      <p id="captured-intro" class="ok" data-i18n="capturedIntro"></p>
+      <textarea id="callback-url" aria-labelledby="captured-intro" readonly rows="4" spellcheck="false"></textarea>
+      <div class="row">
+        <button id="copy" type="button" data-i18n="copy"></button>
+        <span id="copy-status" role="status"></span>
+      </div>
+      <p id="remaining" class="hint"></p>
+      <p class="hint" data-i18n="capturedNext"></p>
+    </section>
+
+    <section id="expired" hidden>
+      <p class="warn" data-i18n="expiredText"></p>
+    </section>
+
+    <section id="failed" hidden>
+      <p class="warn" data-i18n="failedIntro"></p>
+      <p><code id="error-text"></code></p>
+      <p class="hint" data-i18n="failedNext"></p>
+    </section>
+
+    <footer>
+      <button id="clear" type="button" class="secondary" data-i18n="clear" hidden></button>
+      <p class="hint" data-i18n="privacy"></p>
+    </footer>
+  </main>
+  <script type="module" src="page.js"></script>
+</body>
+</html>
