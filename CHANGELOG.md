@@ -1,3 +1,9 @@
+## [2.0.0-dev.2](https://github.com/BirknerAlex/ha-1komma5grad/compare/v2.0.0-dev.1...v2.0.0-dev.2) (2026-12-10)
+
+### 🚀 Features
+
+* add a chrome login helper that shows the login callback address ([8e5f1c2](https://github.com/BirknerAlex/ha-1komma5grad/commit/8e5f1c23de0efb1fe46fb1c64a5e67068b9ec22a))
+
 ## [2.0.0-dev.1](https://github.com/BirknerAlex/ha-1komma5grad/compare/v1.8.0...v2.0.0-dev.1) (2026-12-09)
 
 ### ⚠ BREAKING CHANGES
