@@ -1,3 +1,18 @@
+## [2.0.0](https://github.com/BirknerAlex/ha-1komma5grad/compare/v1.8.0...v2.0.0) (2026-12-10)
+
+### ⚠ BREAKING CHANGES
+
+* the stored password is deleted on update. Every entry
+has to be signed in once through the browser (Home Assistant asks for a
+reauthentication), see the Configuration section of the README.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### 🚀 Features
+
+* add a chrome login helper that shows the login callback address ([8e5f1c2](https://github.com/BirknerAlex/ha-1komma5grad/commit/8e5f1c23de0efb1fe46fb1c64a5e67068b9ec22a))
+* sign in through the browser instead of with the password ([16376f0](https://github.com/BirknerAlex/ha-1komma5grad/commit/16376f08cd645ae626fa4df816d806a7827de15a)), closes [#63](https://github.com/BirknerAlex/ha-1komma5grad/issues/63) [#64](https://github.com/BirknerAlex/ha-1komma5grad/issues/64) [#63](https://github.com/BirknerAlex/ha-1komma5grad/issues/63) [#64](https://github.com/BirknerAlex/ha-1komma5grad/issues/64) [#65](https://github.com/BirknerAlex/ha-1komma5grad/issues/65)
+
 ## [2.0.0-dev.2](https://github.com/BirknerAlex/ha-1komma5grad/compare/v2.0.0-dev.1...v2.0.0-dev.2) (2026-12-10)
 
 ### 🚀 Features
