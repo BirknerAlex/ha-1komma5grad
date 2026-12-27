@@ -81,7 +81,22 @@ re-authenticate once with the steps above.
 
 ## Entities
 
-The integration creates the following entities per system:
+The integration creates the following entities per system.
+
+### Devices
+
+| Device | Entities |
+|--------|----------|
+| Heartbeat | Grid, consumption, prices, savings and the automatic mode |
+| Inverter | Solar production |
+| Battery | State of charge, power, energy and the battery decisions |
+| EV Charger | EV chargers and the settings of the EVs |
+| Heat Pump | Heat pumps and the heat pump decisions |
+
+The Heartbeat device exists for every system, the other devices only if the API reports them. If the inverter cannot be
+identified, solar production belongs to the Heartbeat device. Without a separate battery, the battery entities belong to
+the inverter, or to the Heartbeat device if there is no identified inverter either. Except for the Heartbeat, the devices
+are named after their model. Inverter and battery can have the same model name.
 
 ### Sensors
 

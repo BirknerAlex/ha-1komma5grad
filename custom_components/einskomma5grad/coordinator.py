@@ -65,9 +65,9 @@ class AssetInfo:
 
 @dataclass
 class GatewayInfo:
-    """Gateway device info."""
+    """Gateway device info. The API does not report a gateway for every system."""
     gateway_id: str
-    serial_number: str
+    serial_number: str | None
     system_name: str
     system_id: str
 
@@ -561,7 +561,15 @@ class Coordinator(DataUpdateCoordinator[SystemsData]):
 
     async def _fetch_device_data(self, system: System) -> DeviceData:
         """Fetch gateway and asset device info. Never raises."""
-        result = DeviceData()
+        # The Heartbeat device exists for every system, with or without gateway details.
+        result = DeviceData(
+            gateway=GatewayInfo(
+                gateway_id="",
+                serial_number=None,
+                system_name=system.data.get("systemName") or "",
+                system_id=system.id(),
+            )
+        )
 
         # Gateway info from existing system data
         try:
@@ -574,7 +582,7 @@ class Coordinator(DataUpdateCoordinator[SystemsData]):
                     result.gateway = GatewayInfo(
                         gateway_id=gw.get("id", ""),
                         serial_number=serial,
-                        system_name=system.data.get("systemName", ""),
+                        system_name=system.data.get("systemName") or "",
                         system_id=system.id(),
                     )
         except (KeyError, TypeError, AttributeError, IndexError):
@@ -600,6 +608,14 @@ class Coordinator(DataUpdateCoordinator[SystemsData]):
                         name=asset.get("name"),
                     ))
                 result.assets_by_type = assets_by_type
+                _LOGGER.debug(
+                    "Assets by type (total, with serial number): %s; gateway serial: %s",
+                    {
+                        asset_type: (len(assets), sum(1 for a in assets if a.serial_number))
+                        for asset_type, assets in assets_by_type.items()
+                    },
+                    bool(result.gateway and result.gateway.serial_number),
+                )
         except (KeyError, TypeError, AttributeError):
             _LOGGER.debug("Could not fetch assets for system %s", system.id())
 

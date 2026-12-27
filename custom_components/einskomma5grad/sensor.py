@@ -145,14 +145,14 @@ async def async_setup_entry(
             key="production",
             system_id=system.id(),
             name="Solar Production",
-            device_type=DeviceType.GATEWAY,
+            device_type=DeviceType.HYBRID,
         )
         sensors.append(solar_power_production_sensor)
         append_energy_sensors(
             power_sensor=solar_power_production_sensor,
             name="Solar",
             direction="production",
-            device_type=DeviceType.GATEWAY,
+            device_type=DeviceType.HYBRID,
             system_id=system.id(),
             metric_path=("energyProduced",),
         )
@@ -247,7 +247,7 @@ async def async_setup_entry(
             power_sensor=battery_power_in_sensor,
             name="Battery",
             direction="in",
-            device_type=DeviceType.HYBRID,
+            device_type=DeviceType.BATTERY,
             system_id=system.id(),
             metric_path=("battery", "charge"),
         )
@@ -259,7 +259,7 @@ async def async_setup_entry(
             power_sensor=battery_power_out_sensor,
             name="Battery",
             direction="out",
-            device_type=DeviceType.HYBRID,
+            device_type=DeviceType.BATTERY,
             system_id=system.id(),
             metric_path=("battery", "discharge"),
         )

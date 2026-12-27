@@ -43,5 +43,6 @@ class DeviceType(StrEnum):
 
     GATEWAY = "gateway"
     HYBRID = "hybrid"
+    BATTERY = "battery"
     EV_CHARGER = "ev_charger"
     HEAT_PUMP = "heat_pump"

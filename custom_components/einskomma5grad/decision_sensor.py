@@ -58,7 +58,7 @@ class OptimizationDecisionSensor(PlanSlotEntity, SensorEntity):
 
 class BatteryOptimizationDecisionSensor(OptimizationDecisionSensor):
     _asset = ASSET_BATTERY
-    _device_type = DeviceType.HYBRID
+    _device_type = DeviceType.BATTERY
     _title = "Battery"
     _key = "battery"
     _icon = "mdi:battery-sync"
