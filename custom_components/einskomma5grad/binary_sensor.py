@@ -38,7 +38,7 @@ class BatteryNoDischargeBinarySensor(PlanSlotEntity, BinarySensorEntity):
     """
 
     _asset = ASSET_BATTERY
-    _device_type = DeviceType.HYBRID
+    _device_type = DeviceType.BATTERY
 
     @property
     def name(self):

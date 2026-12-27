@@ -100,7 +100,7 @@ class PlanCalendar(PlanEntity, CalendarEntity):
 
 class BatteryPlanCalendar(PlanCalendar):
     _asset = ASSET_BATTERY
-    _device_type = DeviceType.HYBRID
+    _device_type = DeviceType.BATTERY
     _title = "Battery"
     _key = "battery"
     _icon = "mdi:battery-clock"

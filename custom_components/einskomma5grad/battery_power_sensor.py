@@ -68,7 +68,7 @@ class BatteryPowerInSensor(CoordinatorEntity[Coordinator], SensorEntity):
 
     @property
     def device_info(self) -> DeviceInfo | None:
-        return get_device_info(self.coordinator, self._system_id, DeviceType.HYBRID)
+        return get_device_info(self.coordinator, self._system_id, DeviceType.BATTERY)
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -134,7 +134,7 @@ class BatteryPowerOutSensor(CoordinatorEntity[Coordinator], SensorEntity):
 
     @property
     def device_info(self) -> DeviceInfo | None:
-        return get_device_info(self.coordinator, self._system_id, DeviceType.HYBRID)
+        return get_device_info(self.coordinator, self._system_id, DeviceType.BATTERY)
 
     @callback
     def _handle_coordinator_update(self) -> None:
