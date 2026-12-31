@@ -1,3 +1,9 @@
+## [2.1.0-dev.1](https://github.com/BirknerAlex/ha-1komma5grad/compare/v2.0.0...v2.1.0-dev.1) (2026-12-31)
+
+### 🚀 Features
+
+* assign every entity to its device ([2fe6578](https://github.com/BirknerAlex/ha-1komma5grad/commit/2fe65785485da497dd842e4102457ed4ff849983)), closes [#33](https://github.com/BirknerAlex/ha-1komma5grad/issues/33)
+
 ## [2.0.0](https://github.com/BirknerAlex/ha-1komma5grad/compare/v1.8.0...v2.0.0) (2026-12-10)
 
 ### ⚠ BREAKING CHANGES
